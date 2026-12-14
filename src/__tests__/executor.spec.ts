@@ -141,4 +141,34 @@ describe('NotebookCellServerExecutor.runCell', () => {
       error: failure
     });
   });
+
+  it.each(['', '   ', '\n\t \n'])(
+    'does not submit the empty cell %j to the server',
+    async source => {
+      const { executor, options, onCellExecuted, clearExecution } =
+        createRun(source);
+
+      await expect(executor.runCell(options)).resolves.toBe(true);
+
+      expect(requestServer).not.toHaveBeenCalled();
+      expect(clearExecution).toHaveBeenCalledTimes(1);
+      expect(onCellExecuted).toHaveBeenCalledTimes(1);
+      expect(onCellExecuted).toHaveBeenCalledWith({
+        cell: options.cell,
+        success: true
+      });
+    }
+  );
+
+  it('still submits a cell with code', async () => {
+    answer({ status: 'ok', execution_count: null, outputs: '[]' });
+    const { executor, options, onCellExecuted } = createRun('1');
+
+    await expect(executor.runCell(options)).resolves.toBe(true);
+
+    expect(requestServer).toHaveBeenCalledTimes(1);
+    expect(onCellExecuted).toHaveBeenCalledWith(
+      expect.objectContaining({ success: true })
+    );
+  });
 });
