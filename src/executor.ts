@@ -8,7 +8,7 @@ import { Dialog, showDialog } from '@jupyterlab/apputils';
 import { URLExt } from '@jupyterlab/coreutils';
 import { CodeCell } from '@jupyterlab/cells';
 import type { ICodeCellModel, MarkdownCell } from '@jupyterlab/cells';
-import { INotebookCellExecutor } from '@jupyterlab/notebook';
+import { INotebookCellExecutor, KernelError } from '@jupyterlab/notebook';
 import { ServerConnection } from '@jupyterlab/services';
 import { nullTranslator } from '@jupyterlab/translation';
 import { JSONExt } from '@lumino/coreutils';
@@ -24,6 +24,28 @@ import {
 import { requestServer } from './requestServer';
 import { isOutputRecoveryEnabled } from './settings';
 import { KernelSubmissionQueue } from './submissionQueue';
+
+/**
+ * Build the error JupyterLab reports for an execution the kernel did not end
+ * with status `ok`, as its own executor does with `new KernelError(reply)`.
+ *
+ * The REST answer carries no `ename` / `evalue` / `traceback` of its own: they
+ * are those of the `error` output the kernel emitted, which is in `outputs`.
+ */
+function createKernelError(
+  status: string,
+  outputs: { output_type?: string }[]
+): KernelError {
+  const output = outputs.find(item => item.output_type === 'error') as
+    | { ename?: string; evalue?: string; traceback?: string[] }
+    | undefined;
+  return new KernelError({
+    status,
+    ename: output?.ename ?? '',
+    evalue: output?.evalue ?? '',
+    traceback: output?.traceback ?? []
+  } as any);
+}
 
 /**
  * Notebook cell executor posting a request to the server for execution.
@@ -231,6 +253,7 @@ export class NotebookCellServerExecutor implements INotebookCellExecutor {
           const releaseSubmission =
             await this._submissionQueue.acquire(kernelId);
           let success: boolean;
+          let kernelError: KernelError | undefined;
           try {
             // FIXME quid of deletedCells and timing record.
             const response = await requestServer(
@@ -252,6 +275,12 @@ export class NotebookCellServerExecutor implements INotebookCellExecutor {
             const serverOutputs = normalizeServerOutputs(
               data['outputs'] ?? '[]'
             );
+            if (!success) {
+              kernelError = createKernelError(
+                String(data['status']),
+                serverOutputs
+              );
+            }
             const sharedOutputs = sharedCodeCell.getOutputs();
             const executionCount = data['execution_count'] ?? null;
             const outputsMissing = !JSONExt.deepEqual(
@@ -322,7 +351,8 @@ export class NotebookCellServerExecutor implements INotebookCellExecutor {
           } catch (error: unknown) {
             onCellExecuted({
               cell,
-              success: false
+              success: false,
+              error: error as KernelError
             });
             if (cell.isDisposed) {
               return false;
@@ -336,7 +366,7 @@ export class NotebookCellServerExecutor implements INotebookCellExecutor {
             unmarkClientOwnedExecution(cell as CodeCell);
             sharedCodeCell.changed.disconnect(onSharedModelChanged);
           }
-          onCellExecuted({ cell, success });
+          onCellExecuted({ cell, success, error: kernelError });
           return true;
         }
         cell.model.sharedModel.transact(() => {
