@@ -135,6 +135,21 @@ export class NotebookCellServerExecutor implements INotebookCellExecutor {
             `api/kernels/${kernelId}/execute`
           );
           const code = cell.model.sharedModel.getSource();
+          /*
+           * An empty cell is not worth a round trip.
+           *
+           * JupyterLab's `CodeCell.execute` does the same: nothing is sent to
+           * the kernel, the execution state of the cell is cleared, and the
+           * run counts as a success so that "Run All" goes on.
+           */
+          if (!code.trim()) {
+            onCellExecutionScheduled({ cell });
+            cell.model.sharedModel.transact(() => {
+              (cell.model as ICodeCellModel).clearExecution();
+            }, false);
+            onCellExecuted({ cell, success: true });
+            return true;
+          }
           const cellId = cell.model.sharedModel.getId();
           const documentId = notebook.sharedModel.getState('document_id');
           /*
