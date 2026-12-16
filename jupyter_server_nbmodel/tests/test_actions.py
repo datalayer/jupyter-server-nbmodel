@@ -79,6 +79,41 @@ def test_output_hook_does_not_append_browser_snapshot_twice() -> None:
     assert str(persisted[0]["text"]) == "1\n2\n"
 
 
+@pytest.mark.parametrize(
+    ("initial", "expected"),
+    [("abc", "ab"), ("a", ""), ("aa", "a"), ("ébc", "éb"), ("a\r\nb", "a\n")],
+)
+def test_output_hook_persists_split_backspace(initial: str, expected: str) -> None:
+    """A backspace in a later chunk also shortens the shared stream."""
+    emitted = []
+    state = _StreamState()
+    doc = Doc()
+    persisted = doc.get("outputs", type=Array)
+    ycell = {"outputs": persisted}
+
+    _output_hook(emitted, ycell, state, _stream_message(initial))
+    _output_hook(emitted, ycell, state, _stream_message("\b"))
+
+    assert len(persisted) == 1
+    assert state.text == str(persisted[0]["text"]) == expected
+
+
+def test_output_hook_preserves_newer_browser_snapshot_after_backspace() -> None:
+    """A backspace leaves a longer snapshot already written by the browser intact."""
+    emitted = []
+    state = _StreamState()
+    doc = Doc()
+    persisted = doc.get("outputs", type=Array)
+    ycell = {"outputs": persisted}
+
+    _output_hook(emitted, ycell, state, _stream_message("abc"))
+    persisted[0]["text"].insert(3, "d")
+    _output_hook(emitted, ycell, state, _stream_message("\b"))
+
+    assert state.text == "ab"
+    assert str(persisted[0]["text"]) == "abcd"
+
+
 def test_apply_terminal_controls_backspace_and_carriage_return() -> None:
     """Terminal control processing with ``\\b`` and ``\\r`` across messages.
 
