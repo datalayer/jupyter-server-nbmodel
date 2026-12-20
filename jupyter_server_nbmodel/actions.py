@@ -237,8 +237,9 @@ def _output_hook(
                     # second output beside it.
                     stream_state.reset(output["name"], _stream_text(last_output["text"]))
 
+                prior_stream_text = stream_state.text
                 stream_state.text, stream_state.cursor = _apply_terminal_controls(
-                    stream_state.text, output["text"], stream_state.cursor
+                    prior_stream_text, output["text"], stream_state.cursor
                 )
                 expected_text = stream_state.text
 
@@ -249,12 +250,14 @@ def _output_hook(
                         cell_outputs.append(Map(youtput))
                     return
 
-                # The browser fallback may already have inserted this snapshot
-                # in the shared document, in which case there is nothing to do
-                # rather than a second append.
+                # The browser may have written this snapshot or a longer one.
+                # If the document still matches the prior stream, a backspace
+                # can legitimately shorten it.
                 previous_text = last_output["text"]
                 actual_text = _stream_text(previous_text)
-                if actual_text == expected_text or actual_text.startswith(expected_text):
+                if actual_text == expected_text or (
+                    actual_text != prior_stream_text and actual_text.startswith(expected_text)
+                ):
                     return
 
                 if isinstance(previous_text, Text):
@@ -265,7 +268,8 @@ def _output_hook(
                     shared = _common_prefix_length(actual_text, expected_text)
                     with cell_outputs.doc.transaction():
                         if shared < len(actual_text):
-                            del previous_text[shared:]
+                            # pycrdt indexes Text by UTF-8 byte offset.
+                            del previous_text[len(actual_text[:shared].encode("utf-8")) :]
                         previous_text += expected_text[shared:]
                 else:
                     with cell_outputs.doc.transaction():
