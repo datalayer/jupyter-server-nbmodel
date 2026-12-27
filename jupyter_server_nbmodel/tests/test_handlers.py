@@ -346,7 +346,12 @@ async def test_post_execute_with_ycell(
     kernel = json.loads(r.body.decode())
     await pending_kernel_is_ready(kernel["id"])
 
-    nb = nbformat.v4.new_notebook(cells=[nbformat.v4.new_code_cell(source=snippet)])
+    nb = nbformat.v4.new_notebook(
+        cells=[
+            nbformat.v4.new_code_cell(source=snippet),
+            nbformat.v4.new_code_cell(source="not_executed = True"),
+        ]
+    )
     document_id = await rtc_test_notebook(nb)
     cell_id = nb["cells"][0]["id"]
 
@@ -379,9 +384,12 @@ async def test_post_execute_with_ycell(
     assert payload["execution_count"] == 1
     assert json.loads(payload["outputs"]) == json.loads(f"[{output}]")
     # The shared document holds the same outputs, whatever the backend.
-    cell = (await read_shared_notebook())["cells"][0]
+    cell, other_cell = (await read_shared_notebook())["cells"]
     assert cell["outputs"] == json.loads(f"[{output}]")
     assert cell["execution_count"] == 1
+    # The notebook has no signature: only the executed cell becomes trusted.
+    assert cell["metadata"]["trusted"] is True
+    assert other_cell["metadata"]["trusted"] is False
 
     response2 = await jp_fetch("api", "kernels", kernel["id"], method="DELETE")
     assert response2.code == 204

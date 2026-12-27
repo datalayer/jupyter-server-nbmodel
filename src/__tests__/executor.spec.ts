@@ -55,6 +55,7 @@ function createRun(source: string) {
     isDisposed: false,
     model: {
       type: 'code',
+      trusted: false,
       sharedModel,
       clearExecution,
       getMetadata: jest.fn(),
@@ -159,6 +160,26 @@ describe('NotebookCellServerExecutor.runCell', () => {
       });
     }
   );
+
+  it('trusts the executed cell, and only it, before submitting it', async () => {
+    const { executor, options } = createRun('1');
+    const { cell } = options;
+    const otherCell = createRun('2').options.cell;
+    options.notebook.cells = [cell, otherCell].map(({ model }) => model);
+    let trustedOnRequest = false;
+    (requestServer as jest.Mock).mockImplementation(async () => {
+      trustedOnRequest = cell.model.trusted;
+      return {
+        status: 200,
+        json: async () => ({ status: 'ok', execution_count: 1, outputs: '[]' })
+      };
+    });
+
+    await executor.runCell(options);
+
+    expect(trustedOnRequest).toBe(true);
+    expect(otherCell.model.trusted).toBe(false);
+  });
 
   it('still submits a cell with code', async () => {
     answer({ status: 'ok', execution_count: null, outputs: '[]' });

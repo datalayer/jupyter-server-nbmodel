@@ -433,6 +433,29 @@ async def test_execute_snippet_writes_the_cell_through_its_handle(make_shared_ce
     }
 
 
+async def test_execute_snippet_trusts_the_cell_before_its_outputs(make_shared_cell) -> None:
+    """An output is rendered as it arrives: the cell has to be trusted by then."""
+    shared_cell = make_shared_cell()
+    trusted = []
+
+    class Client:
+        allow_stdin = False
+
+        async def execute_interactive(self, code, output_hook, stdin_hook):
+            trusted.append(shared_cell.cell()["metadata"].get("trusted"))
+            return {"content": {"status": "ok", "execution_count": 1}}
+
+    await _execute_snippet(
+        Client(),
+        _OneCellResolver(shared_cell.handle),
+        "code",
+        {"cell_id": "cell-1", "document_id": "doc-1"},
+        None,
+    )
+
+    assert trusted == [True]
+
+
 async def test_loro_stream_chunks_travel_as_few_updates() -> None:
     """A fast stream makes a handful of Loro updates, not one per chunk."""
     cell = _LoroCell()

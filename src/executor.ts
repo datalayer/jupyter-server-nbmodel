@@ -217,6 +217,8 @@ export class NotebookCellServerExecutor implements INotebookCellExecutor {
               reason
             );
           }
+          // An open cell model does not follow the trust the server writes.
+          cell.model.trusted = true;
           let sharedModelUpdates = 0;
           const onSharedModelChanged = (): void => {
             sharedModelUpdates += 1;
