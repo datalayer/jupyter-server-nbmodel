@@ -54,16 +54,23 @@
         "watch:labextension:dev": "jupyter-builder watch --development True ."
     },
     "dependencies": {
-        "@jupyterlab/application": "^4.2.0",
-        "@jupyterlab/apputils": "^4.2.0",
-        "@jupyterlab/cells": "^4.2.0",
-        "@jupyterlab/coreutils": "^6.2.0",
-        "@jupyterlab/notebook": "^4.2.0",
-        "@jupyterlab/outputarea": "^4.2.0",
-        "@jupyterlab/services": "^7.2.0",
-        "@jupyterlab/settingregistry": "^4.2.0",
-        "@jupyterlab/translation": "^4.2.0",
+        "@codemirror/state": "^6.5.0",
+        "@codemirror/view": "^6.36.0",
+        "@datalayer/loro-sync": "^1.1.0",
+        "@jupyter/ydoc": "^4.2.0",
+        "@jupyterlab/application": "^4.4.0",
+        "@jupyterlab/apputils": "^4.4.0",
+        "@jupyterlab/cells": "^4.4.0",
+        "@jupyterlab/codemirror": "^4.4.0",
+        "@jupyterlab/coreutils": "^6.4.0",
+        "@jupyterlab/nbformat": "^4.4.0",
+        "@jupyterlab/notebook": "^4.4.0",
+        "@jupyterlab/outputarea": "^4.4.0",
+        "@jupyterlab/services": "^7.4.0",
+        "@jupyterlab/settingregistry": "^4.4.0",
+        "@jupyterlab/translation": "^4.4.0",
         "@lumino/coreutils": "^2.1.0",
+        "@lumino/signaling": "^2.1.0",
         "@lumino/widgets": "^2.7.3",
         "vscode-languageserver-protocol": "^3.17.0"
     },
@@ -119,11 +126,13 @@
             }
         },
         "disabledExtensions": [
+            "@jupyterlab/codemirror-extension:binding",
             "@jupyterlab/notebook-extension:cell-executor",
             "@jupyter/docprovider-extension:notebook-cell-executor"
         ],
         "extension": true,
         "outputDir": "jupyter_server_nbmodel/labextension",
+        "webpackConfig": "./webpack.config.js",
         "schemaDir": "schema"
     },
     "prettier": {

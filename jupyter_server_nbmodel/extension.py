@@ -184,6 +184,10 @@ class Extension(ExtensionApp):
         web_settings = self.serverapp.web_app.settings
         web_settings["nbmodel_collaboration_backend"] = self.collaboration_backend
         web_settings["nbmodel_loro_service"] = self.loro_service
+        # For the JupyterLab extension: which shared model a notebook opens with.
+        web_settings.setdefault("page_config_data", {})["nbmodelCollaborationBackend"] = (
+            self.collaboration_backend
+        )
         self._execution_stack = ExecutionStack(
             manager=self.settings["kernel_manager"],
             resolver=resolver,

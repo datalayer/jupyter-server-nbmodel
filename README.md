@@ -158,6 +158,42 @@ updated in place, and what was typed in the room meanwhile stays. The room is ne
 replaced by the file. Open notebooks are checked every `loro_file_poll_interval`
 seconds (1 by default), and again whenever they are saved.
 
+### In JupyterLab
+
+The server writes its backend to the page (`nbmodelCollaborationBackend`), and the
+JupyterLab extension follows it.
+
+With `loro`:
+
+- A notebook opens on its room: `PUT /api/loro/session/{path}`, then the room's
+  WebSocket. Its shared model is a `LoroNotebook` of
+  [`@datalayer/loro-sync/jupyter`](https://github.com/datalayer/loro-sync/blob/main/docs/JUPYTER.md),
+  on which JupyterLab's notebook and cell models run unchanged. The content does not
+  come through the contents API, and saving sends nothing: the server saves the room.
+- The editor of a cell is bound to the cell's Loro text: what is typed is sent as text
+  splices, and what the others type arrives as editor changes. Their carets and
+  selections show in the editor, with their name and color.
+- Undo and redo cover your own changes in the whole notebook, never what the others or
+  the server wrote.
+- A cell is executed by the server, which writes the outputs into the room: a stream
+  grows in place for everyone.
+- A connection the server lets view only gets a read-only notebook.
+- Other files (text, Markdown) keep the contents API.
+
+With `yjs` the extension steps aside: notebooks open as JupyterLab and
+`jupyter-collaboration` open them.
+
+The extension disables JupyterLab's `@jupyterlab/codemirror-extension:binding` and
+registers the same editor extension (`shared-model-binding`) itself: it binds a Loro
+cell with the Loro binding and any other shared model with JupyterLab's Yjs binding.
+
+`jupyter-collaboration` is not needed with `loro`. If it is installed, its notebook
+plugins (`@jupyter/docprovider-extension:ynotebook` and
+`@jupyter/collaboration-extension:userEditorCursors`) cannot run beside the Loro
+backend: the extension takes them out when it starts before them, and names in the
+browser console the ones that were already active. Disable those with
+`jupyter labextension disable <id>`.
+
 ### Settings
 
 | Setting (`c.Extension.…`) | Default | |
