@@ -9,11 +9,19 @@ pytest_plugins = [
 
 
 @pytest.fixture
-def jp_server_config(jp_root_dir, jp_server_config):
-    return {
+def collaboration_backend(request):
+    """The collaboration backend of the test server: Loro unless a test is
+    parametrized with another (``indirect=True``)."""
+    return getattr(request, "param", "loro")
+
+
+@pytest.fixture
+def jp_server_config(jp_root_dir, jp_server_config, collaboration_backend, tmp_path):
+    config = {
         'ServerApp': {
             'jpserver_extensions': {
-                'jupyter_server_ydoc': True,
+                # The Loro backend needs no jupyter-collaboration.
+                'jupyter_server_ydoc': collaboration_backend == "yjs",
                 'jupyter_server_fileid': True,
                 'jupyter_server_nbmodel': True,
             },
@@ -21,13 +29,17 @@ def jp_server_config(jp_root_dir, jp_server_config):
             'password': '',
             'disable_check_xsrf': True
         },
-        "SQLiteYStore": {"db_path": str(jp_root_dir.joinpath(".rtc_test.db"))},
+        "Extension": {
+            "collaboration_backend": collaboration_backend,
+            "loro_snapshot_dir": str(tmp_path / "loro-snapshots"),
+        },
         "BaseFileIdManager": {
             "root_dir": str(jp_root_dir),
             "db_path": str(jp_root_dir.joinpath(".fid_test.db")),
             "db_journal_mode": "OFF",
         },
-        "YDocExtension": {
-            "document_save_delay": 1
-        }
     }
+    if collaboration_backend == "yjs":
+        config["SQLiteYStore"] = {"db_path": str(jp_root_dir.joinpath(".rtc_test.db"))}
+        config["YDocExtension"] = {"document_save_delay": 1}
+    return config

@@ -23,7 +23,8 @@ from jupyter_server_nbmodel.tests.test_handlers import (
 @pytest.fixture
 def jp_server_config(jp_server_config, request):
     """The test server config, with the extension settings a test is parametrized with."""
-    return {**jp_server_config, "Extension": getattr(request, "param", {})}
+    extension = {**jp_server_config.get("Extension", {}), **getattr(request, "param", {})}
+    return {**jp_server_config, "Extension": extension}
 
 
 @pytest.fixture

@@ -26,29 +26,22 @@ from jupyter_server_nbmodel.models import (
 if t.TYPE_CHECKING:
     from nbformat import NotebookNode
 
-    try:
-        import jupyter_server_ydoc
-        import pycrdt as y
-        from jupyter_ydoc.ynotebook import YNotebook
-    except ImportError:
-        # optional dependencies
-        ...
+    from jupyter_server_nbmodel.resolver import CellHandle, DocumentResolver
 
 
-# FIXME should we use caching to retrieve faster at least the document.
-async def _get_ycell(
-    ydoc: jupyter_server_ydoc.app.YDocExtension | None,
+async def _get_cell(
+    resolver: DocumentResolver | None,
     metadata: dict | None,
-) -> y.Map | None:
+) -> CellHandle | None:
     """Get the cell from which the execution was triggered.
 
     Args:
-        ydoc: The YDoc jupyter server extension
+        resolver: Finds cells in the shared documents of the collaboration backend
         metadata: Execution context, including the notebook path and cell ID
     Returns:
         The cell
     """
-    if ydoc is None:
+    if resolver is None:
         msg = "jupyter-collaboration extension is not installed on the server. Outputs won't be written within the document."  # noqa: E501
         get_logger().warning(msg)
         return None
@@ -62,53 +55,11 @@ async def _get_ycell(
         )
         get_logger().debug(msg)
         return None
-    # Neither identifier is fully reliable on its own: the document_id names a
-    # collaboration room that may predate a server restart, while the
-    # document_path comes from the kernel session, whose path can be a
-    # placeholder or name a different file than the executing document (several
-    # Datalayer editors share one kernel session). Resolve candidates from both
-    # and keep the first document that actually contains the executing cell.
-    ycell: y.Map | None = None
-    candidates: list[YNotebook] = []
-    if document_id is not None:
-        candidate = await ydoc.get_document(room_id=document_id, copy=False)
-        if candidate is not None:
-            candidates.append(candidate)
-    if isinstance(document_path, str) and document_path:
-        candidate = await ydoc.get_document(
-            path=document_path,
-            content_type="notebook",
-            file_format="json",
-            copy=False,
-        )
-        if candidate is not None:
-            candidates.append(candidate)
-    if not candidates:
-        msg = f"Document at path {document_path!r} with ID {document_id!r} not found."
-        get_logger().warning(msg)
-        return None
-    for candidate in candidates:
-        ycells = filter(lambda c: c["id"] == cell_id, candidate.ycells)
-        ycell = next(ycells, None)
-        if ycell is not None:
-            # Check if there is more than one cell
-            if next(ycells, None) is not None:
-                get_logger().warning("Multiple cells have the same ID '%s'.", cell_id)
-            break
-    if ycell is None:
-        msg = (
-            f"Cell with ID {cell_id} not found in document at path {document_path!r} "
-            f"with ID {document_id!r}."
-        )
-        get_logger().warning(msg)
-        return None
-    if ycell["cell_type"] != "code":
-        msg = f"Cell with ID {cell_id} of document {document_id} is not of type code."
-        get_logger().error(msg)
-        raise KeyError(
-            msg,
-        )
-    return ycell
+    return await resolver.get_cell(
+        cell_id,
+        document_id=document_id,
+        path=document_path if isinstance(document_path, str) and document_path else None,
+    )
 
 
 @dataclass
@@ -151,6 +102,17 @@ def _apply_terminal_controls(text: str, new_text: str, cursor: int) -> tuple[str
     Returns:
         The text the stream now shows, and the new cursor
     """
+    if (
+        cursor == len(text)
+        and "\b" not in new_text
+        and "\r" not in new_text
+        and text[-1:] not in ("\b", "\r")
+    ):
+        # Plain text at the end of the stream, the usual case: appended, with
+        # no pass over what the stream already shows.
+        text += new_text
+        return text, len(text)
+
     chars = list(text)
 
     # A control character left at the end of the text is a cursor made
@@ -192,6 +154,8 @@ def _stream_text(value: t.Any) -> str:
 
 def _common_prefix_length(left: str, right: str) -> int:
     """How many leading characters the two texts share."""
+    if right.startswith(left):
+        return len(left)
     shared = 0
     for a, b in zip(left, right, strict=False):
         if a != b:
@@ -200,9 +164,25 @@ def _common_prefix_length(left: str, right: str) -> int:
     return shared
 
 
+def _output_from_msg(msg: dict) -> NotebookNode:
+    """The nbformat output of a kernel message.
+
+    A stream message, the one a printing cell sends by the thousand, is built
+    directly: ``nbformat.v4.output_from_msg`` validates each output against the
+    JSON schema, which costs several times what writing it to the shared
+    document does.
+    """
+    if msg["header"]["msg_type"] == "stream":
+        content = msg["content"]
+        name, text = content.get("name"), content.get("text")
+        if isinstance(name, str) and isinstance(text, str):
+            return nbformat.NotebookNode(output_type="stream", name=name, text=text)
+    return nbformat.v4.output_from_msg(msg)
+
+
 def _output_hook(
     outputs: list[NotebookNode],
-    ycell: y.Map | None,
+    cell: CellHandle | None,
     stream_state: _StreamState,
     msg: dict,
 ) -> None:
@@ -210,21 +190,18 @@ def _output_hook(
 
     Args:
         outputs: A list of previously emitted outputs
-        ycell: The cell being executed
+        cell: The cell being executed
         stream_state: The stream being written, across the messages of one execution
         msg: The output message
     """
     msg_type = msg["header"]["msg_type"]
     if msg_type in ("display_data", "stream", "execute_result", "error"):
         # FIXME support for version
-        output = nbformat.v4.output_from_msg(msg)
+        output = _output_from_msg(msg)
         outputs.append(output)
-        if ycell is not None:
-            cell_outputs = ycell["outputs"]
+        if cell is not None:
+            last_output = cell.last_output()
             if msg_type == "stream":
-                from pycrdt import Map, Text
-
-                last_output = cell_outputs[-1] if len(cell_outputs) else None
                 if last_output is not None and last_output.get("name") != output["name"]:
                     last_output = None
 
@@ -244,54 +221,42 @@ def _output_hook(
                 expected_text = stream_state.text
 
                 if last_output is None:
-                    with cell_outputs.doc.transaction():
-                        youtput = dict(output)
-                        youtput["text"] = Text(expected_text)
-                        cell_outputs.append(Map(youtput))
+                    stream_output = dict(output)
+                    stream_output["text"] = expected_text
+                    cell.append_output(stream_output)
                     return
 
                 # The browser may have written this snapshot or a longer one.
                 # If the document still matches the prior stream, a backspace
                 # can legitimately shorten it.
-                previous_text = last_output["text"]
-                actual_text = _stream_text(previous_text)
+                actual_text = _stream_text(last_output["text"])
                 if actual_text == expected_text or (
                     actual_text != prior_stream_text and actual_text.startswith(expected_text)
                 ):
                     return
 
-                if isinstance(previous_text, Text):
-                    # Only what changed: a stream that grows is appended to,
-                    # and one that a carriage return rewrote has its tail
-                    # replaced. Never the whole value — restructuring a nested
-                    # Yjs value is what once left a notebook empty.
-                    shared = _common_prefix_length(actual_text, expected_text)
-                    with cell_outputs.doc.transaction():
-                        if shared < len(actual_text):
-                            # pycrdt indexes Text by UTF-8 byte offset.
-                            del previous_text[len(actual_text[:shared].encode("utf-8")) :]
-                        previous_text += expected_text[shared:]
-                else:
-                    with cell_outputs.doc.transaction():
-                        last_output["text"] = Text(expected_text)
+                # Only what changed: a stream that grows is appended to, and
+                # one that a carriage return rewrote has its tail replaced.
+                shared = _common_prefix_length(actual_text, expected_text)
+                cell.append_stream_text(
+                    expected_text[shared:], shared if shared < len(actual_text) else None
+                )
             else:
                 # Any other output ends the stream; the next one starts a new
                 # output rather than writing into this one.
                 stream_state.reset()
                 # Pending HTTP reconciliation may have inserted this complete
-                # non-stream output before the YDoc update reaches the server.
-                # Avoid persisting the same execute_result/error twice.
-                current = cell_outputs[-1] if cell_outputs else None
-                current_value = current.to_py() if hasattr(current, "to_py") else current
-                if current_value != dict(output):
-                    with cell_outputs.doc.transaction():
-                        cell_outputs.append(output)
+                # non-stream output before the shared document update reaches
+                # the server. Avoid persisting the same execute_result/error
+                # twice.
+                if last_output != dict(output):
+                    cell.append_output(output)
     elif msg_type == "clear_output":
         # FIXME msg.content.wait - if true should clear at the next message
         outputs.clear()
         stream_state.reset()
-        if ycell is not None:
-            del ycell["outputs"][:]
+        if cell is not None:
+            cell.clear_outputs()
     elif msg_type == "update_display_data":
         # FIXME
         ...
@@ -440,7 +405,7 @@ async def _execute_interactive(
 
 async def _execute_snippet(
     client: t.Any,
-    ydoc: jupyter_server_ydoc.app.YDocExtension | None,
+    resolver: DocumentResolver | None,
     snippet: str,
     metadata: dict | None,
     stdin_hook: t.Callable[[dict], None] | None,
@@ -451,7 +416,7 @@ async def _execute_snippet(
 
     Args:
         client: Kernel client
-        ydoc: Jupyter server YDoc extension
+        resolver: Finds the executing cell in the collaboration backend's documents
         snippet: The code snippet to execute
         metadata: The code snippet metadata; e.g. to define the snippet context
         stdin_hook: The stdin message callback
@@ -463,43 +428,63 @@ async def _execute_snippet(
     Raises:
         ExecuteReplyTimeoutError: if the execute reply was lost.
     """
-    ycell = None
-    time_info = {}
+    cell = None
     if metadata is not None:
-        ycell = await _get_ycell(ydoc, metadata)
-        if ycell is not None:
-            execution_start_time = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-            # Reset cell
-            with ycell.doc.transaction():
-                del ycell["outputs"][:]
-                ycell["execution_count"] = None
-                ycell["execution_state"] = "running"
-                if "execution" in ycell["metadata"]:
-                    del ycell["metadata"]["execution"]
-                request_id = metadata.get("request_id")
-                kernel_id = metadata.get("kernel_id")
-                if request_id and kernel_id:
-                    ycell["metadata"]["jupyter_server_nbmodel"] = {
+        cell = await _get_cell(resolver, metadata)
+    try:
+        return await _execute_in_cell(
+            client, cell, snippet, metadata, stdin_hook, progress, execute_reply_timeout
+        )
+    finally:
+        if cell is not None:
+            cell.release()
+
+
+async def _execute_in_cell(
+    client: t.Any,
+    cell: CellHandle | None,
+    snippet: str,
+    metadata: dict | None,
+    stdin_hook: t.Callable[[dict], None] | None,
+    progress: dict[str, t.Any] | None,
+    execute_reply_timeout: float | None,
+) -> dict[str, t.Any]:
+    """Execute a snippet, writing what it does into `cell` when there is one."""
+    time_info = {}
+    if cell is not None:
+        execution_start_time = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        # Reset cell
+        with cell.transaction():
+            cell.clear_outputs()
+            cell.set_execution_count(None)
+            cell.set_execution_state("running")
+            cell.delete_metadata("execution")
+            request_id = metadata.get("request_id")
+            kernel_id = metadata.get("kernel_id")
+            if request_id and kernel_id:
+                cell.set_metadata(
+                    "jupyter_server_nbmodel",
+                    {
                         "requestId": request_id,
                         "kernelId": kernel_id,
                         "requestUrl": f"/api/kernels/{kernel_id}/requests/{request_id}",
-                    }
-                if metadata.get("record_timing", False):
-                    time_info = ycell["metadata"].get("execution", {})
-                    time_info["shell.execute_reply.started"] = execution_start_time
-                    # for compatibility with jupyterlab-execute-time also set:
-                    time_info["iopub.execute_input"] = execution_start_time
-                    ycell["metadata"]["execution"] = time_info
-            # Emit cell execution start event
-            event_logger.emit(
-                schema_id="https://events.jupyter.org/jupyter_server_nbmodel/cell_execution/v1",
-                data={
-                    "event_type": "execution_start",
-                    "cell_id": metadata["cell_id"],
-                    "document_id": metadata["document_id"],
-                    "timestamp": execution_start_time,
-                },
-            )
+                    },
+                )
+            if metadata.get("record_timing", False):
+                time_info["shell.execute_reply.started"] = execution_start_time
+                # for compatibility with jupyterlab-execute-time also set:
+                time_info["iopub.execute_input"] = execution_start_time
+                cell.set_metadata("execution", time_info)
+        # Emit cell execution start event
+        event_logger.emit(
+            schema_id="https://events.jupyter.org/jupyter_server_nbmodel/cell_execution/v1",
+            data={
+                "event_type": "execution_start",
+                "cell_id": metadata["cell_id"],
+                "document_id": metadata.get("document_id") or cell.document_id,
+                "timestamp": execution_start_time,
+            },
+        )
     outputs = []
     if progress is not None:
         # Keep the same list throughout execution so every output hook is
@@ -508,7 +493,7 @@ async def _execute_snippet(
         progress["outputs"] = outputs
     # FIXME we don't check if the session is consistent (aka the kernel is linked to the document)
     #   - should we?
-    output_hook = partial(_output_hook, outputs, ycell, _StreamState())
+    output_hook = partial(_output_hook, outputs, cell, _StreamState())
     if not getattr(client, "_server_nbmodel_remote", False):
         try:
             reply = await _execute_interactive(
@@ -520,15 +505,14 @@ async def _execute_snippet(
             )
         except ExecuteReplyTimeoutError:
             # The kernel is done with the cell: do not leave it shown as running.
-            if ycell is not None:
-                with ycell.doc.transaction():
-                    ycell["execution_state"] = "idle"
-                    if "jupyter_server_nbmodel" in ycell["metadata"]:
-                        del ycell["metadata"]["jupyter_server_nbmodel"]
+            if cell is not None:
+                with cell.transaction():
+                    cell.set_execution_state("idle")
+                    cell.delete_metadata("jupyter_server_nbmodel")
             raise
     else:
         # Remote WebSocket clients are synchronous. Run their blocking receive
-        # loop in a worker thread while applying YDoc updates on the main loop.
+        # loop in a worker thread while applying document updates on the main loop.
         loop = asyncio.get_running_loop()
         reply = await _run_in_thread(
             partial(
@@ -539,26 +523,25 @@ async def _execute_snippet(
             )
         )
     reply_content = reply["content"]
-    if ycell is not None:
+    if cell is not None:
         execution_end_time = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-        with ycell.doc.transaction():
-            ycell["execution_count"] = reply_content.get("execution_count")
-            ycell["execution_state"] = "idle"
-            if "jupyter_server_nbmodel" in ycell["metadata"]:
-                del ycell["metadata"]["jupyter_server_nbmodel"]
+        with cell.transaction():
+            cell.set_execution_count(reply_content.get("execution_count"))
+            cell.set_execution_state("idle")
+            cell.delete_metadata("jupyter_server_nbmodel")
             if metadata and metadata.get("record_timing", False):
                 if reply_content["status"] == "ok":
                     time_info["shell.execute_reply"] = execution_end_time
                 else:
                     time_info["execution_failed"] = execution_end_time
-                ycell["metadata"]["execution"] = time_info
+                cell.set_metadata("execution", time_info)
         # Emit cell execution end event
         event_logger.emit(
             schema_id="https://events.jupyter.org/jupyter_server_nbmodel/cell_execution/v1",
             data={
                 "event_type": "execution_end",
                 "cell_id": metadata["cell_id"],
-                "document_id": metadata["document_id"],
+                "document_id": metadata.get("document_id") or cell.document_id,
                 "success": reply_content["status"] == "ok",
                 "kernel_error": _get_error(outputs),
                 "timestamp": execution_end_time,
@@ -575,7 +558,7 @@ async def _execute_snippet(
         (metadata or {}).get("document_path"),
         reply_content["status"],
         len(outputs),
-        ycell is not None,
+        cell is not None,
     )
     return {
         "status": reply_content["status"],
@@ -644,7 +627,7 @@ async def dedup_task_queue(q: asyncio.Queue) -> list[str]:
 async def kernel_worker(
     kernel_id: str,
     client: t.Any,
-    ydoc: jupyter_server_ydoc.app.YDocExtension | None,
+    resolver: DocumentResolver | None,
     queue: asyncio.Queue,
     results: dict,
     pending_input: PendingInput,
@@ -682,7 +665,7 @@ async def kernel_worker(
             execution_metadata.update({"request_id": uid, "kernel_id": kernel_id})
             results[uid] = await _execute_snippet(
                 client,
-                ydoc,
+                resolver,
                 snippet,
                 execution_metadata,
                 partial(_stdin_hook, kernel_id, uid, pending_input),

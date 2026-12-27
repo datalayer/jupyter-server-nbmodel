@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+### Enhancements made
+
+- Loro collaboration backend, the default. The extension hosts the notebook rooms itself
+  (`PUT /api/loro/session/{path}`, WebSocket `/api/loro/ws/notebook/{roomId}`, the
+  [loro-sync](https://github.com/datalayer/loro-sync) protocol) and no longer needs
+  `jupyter-collaboration`. Rooms are loaded from and saved to the `.ipynb` through the
+  ContentsManager, with a Loro snapshot kept in `loro_snapshot_dir`; a file changed outside
+  its room is merged into it cell by cell.
+- `collaboration_backend` setting (`--Extension.collaboration_backend=yjs`, or the
+  `JUPYTER_SERVER_NBMODEL_COLLABORATION_BACKEND` environment variable) to run with Yjs:
+  the rooms are then those of `jupyter-collaboration`, as before. Install it with the
+  `yjs` extra.
+- Kernel outputs are written to a Loro room in batches (`loro_output_flush_interval`):
+  a cell printing fast makes a few updates, not one per chunk.
+
+### Maintenance and upkeep improvements
+
+- `ExecutionStack(manager, resolver)` takes a `DocumentResolver` in place of the
+  `jupyter_server_ydoc` extension; `actions.py` writes through a `CellHandle`
+  (`jupyter_server_nbmodel.resolver`).
+- The execution stack is disposed when the extension stops.
+- New dependencies: `loro>=1.10`, `loro-sync>=1.1.0`.
+
 ## 0.2.10
 
 ([Full Changelog](https://github.com/datalayer/jupyter-server-nbmodel/compare/v0.2.8...9a621cb286ce05e8e15bbfacb43359289a968c83))

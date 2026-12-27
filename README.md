@@ -87,8 +87,10 @@ for i in tqdm(range(100)):
 
 - Jupyter Server `>=2.0.1,<3`.
 - JupyterLab or Jupyter Notebook 7.
-- Optional but recommended for full live output sync in the document UI:
-    real-time collaboration in JupyterLab/Notebook.
+- Nothing else for live output sync: the extension hosts the shared notebooks itself, in
+  [Loro](https://loro.dev) rooms. `jupyter-server-fileid` is used when it is installed, so
+  that a room follows its notebook when it is renamed.
+- With the Yjs backend (see below): `jupyter-collaboration`.
 
 ## Install
 
@@ -103,6 +105,69 @@ For API-only use:
 ```bash
 pip install jupyter_server_nbmodel
 ```
+
+## Collaboration backend: Loro or Yjs
+
+The notebook a cell writes its outputs into is a shared document. Two backends hold it:
+
+| | `loro` (default) | `yjs` |
+| --- | --- | --- |
+| Rooms hosted by | this extension | `jupyter-collaboration` (`jupyter_server_ydoc`), which must be installed |
+| Install | `pip install jupyter_server_nbmodel` | `pip install "jupyter_server_nbmodel[yjs]"` |
+| Room of a notebook | `PUT /api/loro/session/{path}` | `PUT /api/collaboration/session/{path}` |
+| WebSocket | `/api/loro/ws/notebook/{roomId}` | `/api/collaboration/room/{format}:{type}:{fileId}` |
+
+Loro is the default. To run with Yjs, set the flag, in any of these ways:
+
+```bash
+jupyter lab --Extension.collaboration_backend=yjs
+JUPYTER_SERVER_NBMODEL_COLLABORATION_BACKEND=yjs jupyter lab
+```
+
+```python
+# jupyter_server_config.py
+c.Extension.collaboration_backend = "yjs"
+```
+
+With `yjs` everything behaves as before this flag existed; with `loro` the extension
+does not need `jupyter-collaboration` at all.
+
+### The Loro endpoints
+
+- `PUT /api/loro/session/{path}` answers `{"roomId", "fileId"?, "format": "json", "type": "notebook"}`.
+  `roomId` is the file id of `jupyter-server-fileid` when that extension runs (it is
+  then also returned as `fileId`), else an id derived from the path, which changes when
+  the notebook is renamed. `roomId` is the `document_id` of an execution request.
+- `GET /api/loro/ws/notebook/{roomId}` is the room's WebSocket, speaking the
+  [loro-sync](https://github.com/datalayer/loro-sync) protocol. It is authenticated like
+  any Jupyter WebSocket (`?token=` or the login cookie). Who may write `contents`
+  updates the room; who may only read them views it (the first frame says which).
+
+### The notebook file
+
+The `.ipynb` stays what every other tool reads. A room is loaded from it, and saved
+back to it `loro_save_delay` seconds (1 by default) after the last change. A Loro
+snapshot of the room is kept beside, in `loro_snapshot_dir` (by default a directory of
+Jupyter's data directory, not the notebooks' folder): a client that reconnects after
+the room left memory merges what it holds instead of duplicating it, and reopening a
+notebook does not parse it again.
+
+A file changed outside its room (git, an editor, a script) is merged into the room
+cell by cell, by cell id: added cells are inserted, removed ones deleted, changed ones
+updated in place, and what was typed in the room meanwhile stays. The room is never
+replaced by the file. Open notebooks are checked every `loro_file_poll_interval`
+seconds (1 by default), and again whenever they are saved.
+
+### Settings
+
+| Setting (`c.Extension.…`) | Default | |
+| --- | --- | --- |
+| `collaboration_backend` | `loro` | `loro` or `yjs` |
+| `loro_snapshot_dir` | Jupyter data dir | Where the Loro snapshots are kept |
+| `loro_save_delay` | `1.0` | Seconds of quiet before a room is saved to its file |
+| `loro_file_poll_interval` | `1.0` | Seconds between checks of an open notebook's file; `0` checks at save only |
+| `loro_output_flush_interval` | `0.016` | Least time between two updates carrying a running cell's outputs; `0` sends one per turn of the event loop |
+| `loro_room_idle_timeout` | `60.0` | Seconds a room nobody is connected to stays in memory |
 
 ## Uninstall
 

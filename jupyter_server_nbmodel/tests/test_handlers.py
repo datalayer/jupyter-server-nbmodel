@@ -91,14 +91,42 @@ def pending_kernel_is_ready(jp_serverapp):
     return _
 
 
+BACKENDS = pytest.mark.parametrize("collaboration_backend", ["loro", "yjs"], indirect=True)
+
+
 @pytest.fixture()
-def rtc_test_notebook(jp_serverapp, rtc_create_notebook):
+def rtc_test_notebook(jp_serverapp, jp_root_dir, jp_fetch, collaboration_backend, request):
+    """Writes a notebook and opens its shared document in the collaboration
+    backend of the test. Returns the document id."""
+
     async def _(notebook, path="test.ipynb"):
         nb_content = nbformat.writes(notebook, version=4)
-        returned_path, _ = await rtc_create_notebook(path, nb_content, store=True)
-        assert path == returned_path
-        document_id = get_document_id(jp_serverapp, "test.ipynb")
-        return document_id
+        if collaboration_backend == "yjs":
+            rtc_create_notebook = request.getfixturevalue("rtc_create_notebook")
+            returned_path, _ = await rtc_create_notebook(path, nb_content, store=True)
+            assert path == returned_path
+            return get_document_id(jp_serverapp, "test.ipynb")
+        jp_root_dir.joinpath(path).write_text(nb_content)
+        response = await jp_fetch("api", "loro", "session", path, method="PUT", body="{}")
+        return json.loads(response.body)["roomId"]
+
+    return _
+
+
+@pytest.fixture()
+def read_shared_notebook(jp_serverapp, collaboration_backend):
+    """Reads a notebook from its live shared document."""
+
+    async def _(path="test.ipynb"):
+        settings = jp_serverapp.web_app.settings
+        if collaboration_backend == "yjs":
+            document = await settings["jupyter_server_ydoc"].get_document(
+                path=path, content_type="notebook", file_format="json", copy=False
+            )
+            return document.get()
+        service = settings["nbmodel_loro_service"]
+        room = service.server.get_room("notebook", service.find_room_id(path))
+        return room.export_canonical()
 
     return _
 
@@ -148,12 +176,13 @@ async def test_post_execute_no_ycell(jp_fetch, pending_kernel_is_ready, snippet,
     await asyncio.sleep(1)
 
 
+@BACKENDS
 @pytest.mark.timeout(TEST_TIMEOUT)
 async def test_pending_execute_returns_stream_outputs(
     jp_fetch,
     pending_kernel_is_ready,
     rtc_test_notebook,
-    jp_serverapp,
+    read_shared_notebook,
 ):
     """Pending request polling exposes output before execution completes."""
     # The cell prints, then stays busy long enough to be caught at it.
@@ -253,11 +282,8 @@ async def test_pending_execute_returns_stream_outputs(
             "outputs": json.dumps(pending_outputs),
         }
     ]
-    collaboration = jp_serverapp.web_app.settings["jupyter_server_ydoc"]
-    document = await collaboration.get_document(
-        path="test.ipynb", content_type="notebook", file_format="json", copy=False
-    )
-    assert document.get()["cells"][0]["metadata"]["jupyter_server_nbmodel"] == {
+    document = await read_shared_notebook()
+    assert document["cells"][0]["metadata"]["jupyter_server_nbmodel"] == {
         "requestId": request_id,
         "kernelId": kernel["id"],
         "requestUrl": location,
@@ -275,13 +301,19 @@ async def test_pending_execute_returns_stream_outputs(
     assert "".join(output["text"] for output in final_outputs) == (
         "streamed before completion\ncompleted\n"
     )
-    assert "jupyter_server_nbmodel" not in document.get()["cells"][0]["metadata"]
+    document = await read_shared_notebook()
+    assert "jupyter_server_nbmodel" not in document["cells"][0]["metadata"]
+    # The shared document holds what the request answered.
+    assert "".join(output["text"] for output in document["cells"][0]["outputs"]) == (
+        "streamed before completion\ncompleted\n"
+    )
 
     response = await jp_fetch("api", "kernels", kernel["id"], method="DELETE")
     assert response.code == 204
     await asyncio.sleep(1)
 
 
+@BACKENDS
 @pytest.mark.timeout(2 * TEST_TIMEOUT)
 @pytest.mark.parametrize(
     "snippet,output",
@@ -306,7 +338,7 @@ HTML('<p><b>Jupyter</b> rocks.</p>')""",
     ),
 )
 async def test_post_execute_with_ycell(
-    jp_fetch, pending_kernel_is_ready, snippet, output, rtc_test_notebook
+    jp_fetch, pending_kernel_is_ready, snippet, output, rtc_test_notebook, read_shared_notebook
 ):
     r = await jp_fetch(
         "api", "kernels", method="POST", body=json.dumps({"name": NATIVE_KERNEL_NAME})
@@ -346,6 +378,10 @@ async def test_post_execute_with_ycell(
     assert payload["status"] == "ok"
     assert payload["execution_count"] == 1
     assert json.loads(payload["outputs"]) == json.loads(f"[{output}]")
+    # The shared document holds the same outputs, whatever the backend.
+    cell = (await read_shared_notebook())["cells"][0]
+    assert cell["outputs"] == json.loads(f"[{output}]")
+    assert cell["execution_count"] == 1
 
     response2 = await jp_fetch("api", "kernels", kernel["id"], method="DELETE")
     assert response2.code == 204
@@ -413,7 +449,7 @@ async def test_post_erroneous_execute(jp_fetch, pending_kernel_is_ready, snippet
 @pytest.mark.asyncio
 async def test_kernel_worker_reports_error(monkeypatch):
     # Patch _execute_snippet to raise an error
-    async def fake_execute(client, ydoc, snippet, metadata, stdin_hook, progress=None, **kwargs):
+    async def fake_execute(client, resolver, snippet, metadata, stdin_hook, progress=None, **kwargs):
         raise RuntimeError("simulated failure")
 
     monkeypatch.setattr(
@@ -431,10 +467,10 @@ async def test_kernel_worker_reports_error(monkeypatch):
     await queue.put((uid, snippet, metadata))
 
     client = AsyncKernelClient()
-    ydoc = None
+    resolver = None
 
     worker_task = asyncio.create_task(
-        kernel_worker("kernel-id", client, ydoc, queue, results, pending_input)
+        kernel_worker("kernel-id", client, resolver, queue, results, pending_input)
     )
 
     await asyncio.sleep(0.05)
@@ -451,13 +487,14 @@ async def test_kernel_worker_reports_error(monkeypatch):
     assert "simulated failure" in results[uid]["error"]
 
 
+@BACKENDS
 @pytest.mark.timeout(TEST_TIMEOUT)
 async def test_execution_timing_metadata(
     jp_root_dir,
     jp_fetch,
     pending_kernel_is_ready,
     rtc_test_notebook,
-    jp_serverapp,
+    read_shared_notebook,
 ):
     snippet = "a = 1"
     nb = nbformat.v4.new_notebook(
@@ -465,7 +502,6 @@ async def test_execution_timing_metadata(
     )
     path = "test.ipynb"
     document_id = await rtc_test_notebook(nb, path=path)
-    collaboration = jp_serverapp.web_app.settings["jupyter_server_ydoc"]
     cell_id = nb["cells"][0]["id"]
 
     r = await jp_fetch(
@@ -490,10 +526,7 @@ async def test_execution_timing_metadata(
     )
     assert response.code == 200
 
-    document = await collaboration.get_document(
-        path=path, content_type="notebook", file_format="json", copy=False
-    )
-    cell_data = document.get()["cells"][0]
+    cell_data = (await read_shared_notebook(path))["cells"][0]
     assert "execution" in cell_data["metadata"], "'execution' does not exist in 'metadata'"
 
     # Assert that start and end time exist in 'execution'

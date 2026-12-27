@@ -22,11 +22,7 @@ from jupyter_server_nbmodel.log import get_logger
 from jupyter_server_nbmodel.models import PendingInput
 
 if t.TYPE_CHECKING:
-    try:
-        import jupyter_server_ydoc
-    except ImportError:
-        # optional dependencies
-        ...
+    from jupyter_server_nbmodel.resolver import DocumentResolver
 
 
 NO_RESULT = object()
@@ -67,12 +63,13 @@ class ExecutionStack:
     def __init__(
         self,
         manager: jupyter_server.services.kernels.kernelmanager.AsyncMappingKernelManager,
-        ydoc_extension: jupyter_server_ydoc.app.YDocExtension | None,
+        resolver: DocumentResolver | None,
         execute_reply_timeout: float | None = None,
         cancel_grace_period: float = 5,
     ):
         self.__manager = manager
-        self.__ydoc = ydoc_extension
+        # Finds the executing cell in the collaboration backend's documents.
+        self.__resolver = resolver
         # Seconds to wait for an execute reply once the kernel is idle.
         self.__execute_reply_timeout = execute_reply_timeout
         # Seconds a cancelled execution has to end after its interrupt.
@@ -195,7 +192,7 @@ class ExecutionStack:
                 await kernel_worker(
                     kernel_id,
                     client,
-                    self.__ydoc,
+                    self.__resolver,
                     self.__tasks[kernel_id],
                     self.__execution_results[kernel_id],
                     self.__pending_inputs[kernel_id],
@@ -217,7 +214,10 @@ class ExecutionStack:
             if input_.is_pending():
                 await self.send_input(kernel_id, "")
         self.__pending_inputs.clear()
-        await asyncio.wait_for(asyncio.gather(*self.__workers.values()), timeout=3)
+        # The workers were just cancelled: that is how they are expected to end.
+        await asyncio.wait_for(
+            asyncio.gather(*self.__workers.values(), return_exceptions=True), timeout=3
+        )
         self.__workers.clear()
 
         await asyncio.wait_for(
