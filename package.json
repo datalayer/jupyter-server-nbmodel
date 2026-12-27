@@ -1,6 +1,6 @@
 {
     "name": "@datalayer/jupyter-server-nbmodel",
-    "version": "0.2.10",
+    "version": "0.3.0",
     "description": "A Jupyter Server extension to execute code cell on the server.",
     "keywords": [
         "jupyter",
@@ -56,8 +56,8 @@
     "dependencies": {
         "@codemirror/state": "^6.5.0",
         "@codemirror/view": "^6.36.0",
-        "@datalayer/loro-sync": "^1.1.2",
-        "@datalayer/nbmodel": "^1.0.0",
+        "@datalayer/loro-sync": "^2.0.0",
+        "@datalayer/nbmodel": "^2.0.0",
         "@jupyter/ydoc": "^4.2.0",
         "@jupyterlab/application": "^4.4.0",
         "@jupyterlab/apputils": "^4.4.0",

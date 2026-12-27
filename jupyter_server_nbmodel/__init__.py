@@ -16,7 +16,7 @@ from .extension import Extension
 
 
 def _jupyter_labextension_paths():
-    return [{"src": "labextension", "dest": "jupyter-server-nbmodel"}]
+    return [{"src": "labextension", "dest": "@datalayer/jupyter-server-nbmodel"}]
 
 
 def _jupyter_server_extension_points():

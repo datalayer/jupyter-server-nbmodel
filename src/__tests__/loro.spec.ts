@@ -4,11 +4,8 @@
  * Distributed under the terms of the Modified BSD License.
  */
 
-import {
-  isLoroCell,
-  LoroNotebook,
-  LoroNotebookProvider
-} from '@datalayer/nbmodel/jupyter';
+import { LoroNotebookProvider } from '@datalayer/loro-sync/jupyter';
+import { isLoroCell, LoroNotebook } from '@datalayer/nbmodel/jupyter';
 import { NotebookModel as LoroModel } from '@datalayer/nbmodel';
 import { PageConfig } from '@jupyterlab/coreutils';
 import { Signal } from '@lumino/signaling';

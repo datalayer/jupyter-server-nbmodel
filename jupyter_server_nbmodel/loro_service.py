@@ -20,6 +20,7 @@ from contextlib import contextmanager
 
 from jupyter_core.utils import ensure_async
 from loro import LoroList, LoroMap, LoroText
+from loro_sync.kinds.notebook import NotebookHandler
 from loro_sync.protocol import ACCESS_UPDATE, ACCESS_VIEW, KIND_NOTEBOOK
 from loro_sync.rooms import (
     AdmissionRequest,
@@ -32,7 +33,6 @@ from loro_sync.rooms import (
 from nbmodel import (
     EXECUTION_IDLE,
     EXECUTION_RUNNING,
-    NotebookHandler,
     NotebookModel,
 )
 

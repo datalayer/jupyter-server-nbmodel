@@ -4,11 +4,11 @@
  * Distributed under the terms of the Modified BSD License.
  */
 
+import type { LoroNotebookProvider } from '@datalayer/loro-sync/jupyter';
 import {
   isLoroCell,
   loroBinding,
-  loroCursors,
-  type LoroNotebookProvider
+  loroCursors
 } from '@datalayer/nbmodel/jupyter';
 import {
   JupyterFrontEnd,

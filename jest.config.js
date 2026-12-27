@@ -36,7 +36,7 @@ const loroSyncFromSources =
   fs.existsSync(path.join(loroSync, 'src/index.ts')) &&
   !fs.existsSync(path.join(loroSync, 'lib/index.js'));
 
-const nbmodel = path.resolve(__dirname, '../../datalayer/nbmodel');
+const nbmodel = path.resolve(__dirname, '../nbmodel');
 const nbmodelFromSources =
   fs.existsSync(path.join(nbmodel, 'src/index.ts')) &&
   (!isInstalled('@datalayer/nbmodel') ||
@@ -46,7 +46,7 @@ const siblingSources = {};
 const siblingPaths = {};
 if (loroSyncFromSources) {
   siblingSources['^@datalayer/loro-sync$'] = `${loroSync}/src/index.ts`;
-  siblingSources['^@datalayer/loro-sync/(server)$'] =
+  siblingSources['^@datalayer/loro-sync/(server|jupyter)$'] =
     `${loroSync}/src/$1/index.ts`;
   siblingPaths['@datalayer/loro-sync'] = [`${loroSync}/src/index.ts`];
   siblingPaths['@datalayer/loro-sync/*'] = [`${loroSync}/src/*/index.ts`];

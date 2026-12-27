@@ -167,7 +167,7 @@ With `loro`:
 
 - A notebook opens on its room: `PUT /api/loro/session/{path}`, then the room's
   WebSocket. Its shared model is a `LoroNotebook` of
-  [`@datalayer/nbmodel/jupyter`](https://github.com/datalayer/nbmodel/blob/main/docs/JUPYTER.md),
+  [`@datalayer/nbmodel/jupyter`](https://github.com/datalayer/nbmodel/blob/main/docs/docs/jupyter.md),
   on which JupyterLab's notebook and cell models run unchanged. The content does not
   come through the contents API, and saving sends nothing: the server saves the room.
 - The editor of a cell is bound to the cell's Loro text: what is typed is sent as text

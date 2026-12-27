@@ -6,11 +6,10 @@
 
 import {
   jupyterServerRoom,
-  LoroNotebook,
   LoroNotebookProvider,
-  type LoroNotebookProviderOptions,
-  toPresenceUser
-} from '@datalayer/nbmodel/jupyter';
+  type LoroNotebookProviderOptions
+} from '@datalayer/loro-sync/jupyter';
+import { LoroNotebook, toPresenceUser } from '@datalayer/nbmodel/jupyter';
 import type { ISharedDocument } from '@jupyter/ydoc';
 import type {
   Contents,

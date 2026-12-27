@@ -13,7 +13,8 @@ from jupyter_client.kernelspec import NATIVE_KERNEL_NAME
 from jupyter_server.auth import Authorizer
 from loro import LoroDoc
 from loro_sync.client import RoomClient, RoomError, RoomRefused
-from nbmodel import NotebookHandler, NotebookModel
+from loro_sync.kinds.notebook import NotebookHandler
+from nbmodel import NotebookModel
 from tornado.httpclient import HTTPClientError
 
 from jupyter_server_nbmodel.loro_service import path_room_id, room_id_path
