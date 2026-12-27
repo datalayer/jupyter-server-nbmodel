@@ -23,7 +23,10 @@
   `jupyter_server_ydoc` extension; `actions.py` writes through a `CellHandle`
   (`jupyter_server_nbmodel.resolver`).
 - The execution stack is disposed when the extension stops.
-- New dependencies: `loro>=1.10`, `loro-sync>=1.1.0`.
+- New dependencies: `loro>=1.10`, `loro-sync>=1.1.0` (the rooms and their protocol) and
+  `nbmodel>=0.1.0` (the notebook model on Loro: the mapping with nbformat and the room
+  handler of the notebook kind); in the labextension, `@datalayer/loro-sync` and
+  `@datalayer/nbmodel` (the shared notebook, its CodeMirror binding and its provider).
 
 ## 0.2.10
 

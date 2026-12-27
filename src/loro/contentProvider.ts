@@ -10,7 +10,7 @@ import {
   LoroNotebookProvider,
   type LoroNotebookProviderOptions,
   toPresenceUser
-} from '@datalayer/loro-sync/jupyter';
+} from '@datalayer/nbmodel/jupyter';
 import type { ISharedDocument } from '@jupyter/ydoc';
 import type {
   Contents,

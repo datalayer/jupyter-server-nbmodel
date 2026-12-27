@@ -9,7 +9,7 @@ import {
   loroBinding,
   loroCursors,
   type LoroNotebookProvider
-} from '@datalayer/loro-sync/jupyter';
+} from '@datalayer/nbmodel/jupyter';
 import {
   JupyterFrontEnd,
   JupyterFrontEndPlugin

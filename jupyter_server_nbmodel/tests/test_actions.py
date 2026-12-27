@@ -86,8 +86,8 @@ class _LoroCell:
     """A code cell of a Loro notebook room."""
 
     def __init__(self, room=None) -> None:
-        from loro_sync.kinds.notebook import NotebookModel
         from loro_sync.rooms import MemoryStore
+        from nbmodel import NotebookModel
 
         from jupyter_server_nbmodel.loro_service import LoroCellHandle, NotebookRoomServer
 

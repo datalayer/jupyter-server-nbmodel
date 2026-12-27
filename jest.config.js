@@ -15,22 +15,51 @@ const esModules = [
 const baseConfig = jestJupyterLab(__dirname);
 
 /*
- * In a checkout that has loro-sync beside it and not built, its subpaths are
- * read, and type-checked, from their sources.
+ * In a checkout that has loro-sync or nbmodel beside it, not built or not
+ * installed, their entry points are read, and type-checked, from their
+ * sources.
  */
 const fs = require('fs');
 const path = require('path');
+
+function isInstalled(name) {
+  try {
+    require.resolve(`${name}/package.json`, { paths: [__dirname] });
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
 const loroSync = path.resolve(__dirname, '../../loro/sync');
-const fromSources =
-  fs.existsSync(path.join(loroSync, 'src/jupyter/index.ts')) &&
-  !fs.existsSync(path.join(loroSync, 'lib/jupyter/index.js'));
-const loroSyncSources = fromSources
-  ? {
-      '^@datalayer/loro-sync/(jupyter|server|notebook)$': `${loroSync}/src/$1/index.ts`
-    }
-  : {};
+const loroSyncFromSources =
+  fs.existsSync(path.join(loroSync, 'src/index.ts')) &&
+  !fs.existsSync(path.join(loroSync, 'lib/index.js'));
+
+const nbmodel = path.resolve(__dirname, '../../datalayer/nbmodel');
+const nbmodelFromSources =
+  fs.existsSync(path.join(nbmodel, 'src/index.ts')) &&
+  (!isInstalled('@datalayer/nbmodel') ||
+    !fs.existsSync(path.join(nbmodel, 'lib/index.js')));
+
+const siblingSources = {};
+const siblingPaths = {};
+if (loroSyncFromSources) {
+  siblingSources['^@datalayer/loro-sync$'] = `${loroSync}/src/index.ts`;
+  siblingSources['^@datalayer/loro-sync/(server)$'] =
+    `${loroSync}/src/$1/index.ts`;
+  siblingPaths['@datalayer/loro-sync'] = [`${loroSync}/src/index.ts`];
+  siblingPaths['@datalayer/loro-sync/*'] = [`${loroSync}/src/*/index.ts`];
+}
+if (nbmodelFromSources) {
+  siblingSources['^@datalayer/nbmodel$'] = `${nbmodel}/src/index.ts`;
+  siblingSources['^@datalayer/nbmodel/(jupyter)$'] =
+    `${nbmodel}/src/$1/index.ts`;
+  siblingPaths['@datalayer/nbmodel'] = [`${nbmodel}/src/index.ts`];
+  siblingPaths['@datalayer/nbmodel/*'] = [`${nbmodel}/src/*/index.ts`];
+}
 const transform = { ...baseConfig.transform };
-if (fromSources) {
+if (loroSyncFromSources || nbmodelFromSources) {
   const { compilerOptions } = require('./tsconfig.json');
   const {
     composite,
@@ -47,7 +76,7 @@ if (fromSources) {
         ...options,
         types: ['jest', 'node'],
         noEmitOnError: false,
-        paths: { '@datalayer/loro-sync/*': [`${loroSync}/src/*/index.ts`] }
+        paths: siblingPaths
       }
     }
   ];
@@ -64,7 +93,7 @@ module.exports = {
   coverageReporters: ['lcov', 'text'],
   moduleNameMapper: {
     ...baseConfig.moduleNameMapper,
-    ...loroSyncSources,
+    ...siblingSources,
     // The browser build of loro-crdt is an ES module that loads its wasm.
     '^loro-crdt$': require.resolve('loro-crdt/nodejs/index.js')
   },

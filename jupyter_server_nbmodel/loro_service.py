@@ -20,12 +20,6 @@ from contextlib import contextmanager
 
 from jupyter_core.utils import ensure_async
 from loro import LoroList, LoroMap, LoroText
-from loro_sync.kinds.notebook import (
-    EXECUTION_IDLE,
-    EXECUTION_RUNNING,
-    NotebookHandler,
-    NotebookModel,
-)
 from loro_sync.protocol import ACCESS_UPDATE, ACCESS_VIEW, KIND_NOTEBOOK
 from loro_sync.rooms import (
     AdmissionRequest,
@@ -34,6 +28,12 @@ from loro_sync.rooms import (
     RoomLoadError,
     RoomServer,
     RoomStore,
+)
+from nbmodel import (
+    EXECUTION_IDLE,
+    EXECUTION_RUNNING,
+    NotebookHandler,
+    NotebookModel,
 )
 
 from jupyter_server_nbmodel.log import get_logger
@@ -135,7 +135,7 @@ class RoomWriter:
 class LoroCellHandle:
     """A code cell of a Loro notebook room.
 
-    It holds the cell's Loro containers (see `loro_sync.kinds.notebook` for
+    It holds the cell's Loro containers (see `nbmodel.notebook` for
     the schema), so a write costs no search of the notebook. Writes to a cell
     that was deleted meanwhile are dropped.
     """

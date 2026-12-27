@@ -29,7 +29,7 @@ from pathlib import Path
 from jupyter_core.utils import ensure_async
 from loro import LoroDoc
 from loro_sync._loro import LoroError, loro_call
-from loro_sync.kinds.notebook import NotebookModel, new_cell_id
+from nbmodel import NotebookModel, new_cell_id
 from tornado.web import HTTPError
 
 from jupyter_server_nbmodel.log import get_logger

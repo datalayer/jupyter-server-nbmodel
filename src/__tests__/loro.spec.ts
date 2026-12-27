@@ -8,8 +8,8 @@ import {
   isLoroCell,
   LoroNotebook,
   LoroNotebookProvider
-} from '@datalayer/loro-sync/jupyter';
-import { NotebookModel as LoroModel } from '@datalayer/loro-sync/notebook';
+} from '@datalayer/nbmodel/jupyter';
+import { NotebookModel as LoroModel } from '@datalayer/nbmodel';
 import { PageConfig } from '@jupyterlab/coreutils';
 import { Signal } from '@lumino/signaling';
 import { LoroDoc } from 'loro-crdt';

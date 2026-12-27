@@ -25,7 +25,8 @@ dependencies = [
     "jupyter_client",
     "jupyter_server>=2.0.1,<3",
     "loro>=1.10",
-    "loro-sync>=1.1.0",
+    "loro-sync>=1.1.2",
+    "nbmodel>=1.0.0",
 ]
 dynamic = ["version", "description", "authors", "urls", "keywords"]
 
