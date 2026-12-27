@@ -153,6 +153,8 @@ async def test_backend_flag_selects_the_routes(jp_serverapp, jp_fetch, collabora
     """Loro hosts its own rooms; with Yjs there is no Loro route at all."""
     settings = jp_serverapp.web_app.settings
     assert settings["nbmodel_collaboration_backend"] == collaboration_backend
+    # What the JupyterLab extension reads from the page.
+    assert settings["page_config_data"]["nbmodelCollaborationBackend"] == collaboration_backend
     if collaboration_backend == "loro":
         assert settings["nbmodel_loro_service"] is not None
         # No jupyter-collaboration in the server.
@@ -291,7 +293,6 @@ async def test_websocket_only_serves_notebooks(write_notebook, open_session, jp_
     write_notebook(_notebook())
     room_id = (await open_session())["roomId"]
     client = connect(room_id)
-    client.url = client.url.replace("/notebook/", "/document/")
     client.kind = "document"
 
     with pytest.raises(RoomRefused) as refused:

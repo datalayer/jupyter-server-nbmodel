@@ -256,8 +256,8 @@ class NotebookRoomServer(RoomServer):
         self.on_open: t.Callable[[Room], None] | None = None
         self.on_evicted: t.Callable[[str], None] | None = None
 
-    async def open_room(self, kind: str, room_id: str, *, always_on: bool = False) -> Room:
-        room = await super().open_room(kind, room_id, always_on=always_on)
+    async def open_room(self, kind: str, room_id: str) -> Room:
+        room = await super().open_room(kind, room_id)
         writer = self.writers.get(room.key)
         if writer is None or writer.room is not room:
             self._adopt(room)
@@ -300,7 +300,7 @@ class NotebookRoomServer(RoomServer):
     async def pin(self, kind: str, room_id: str) -> Room:
         """Open a room and keep it in memory until `unpin`: an execution
         writes into it, whoever is connected."""
-        room = await self.open_room(kind, room_id, always_on=True)
+        room = await self.pin_room(kind, room_id)
         self._pins[room.key] = self._pins.get(room.key, 0) + 1
         return room
 
@@ -310,12 +310,10 @@ class NotebookRoomServer(RoomServer):
             self._pins[room.key] = count
             return
         self._pins.pop(room.key, None)
-        if self.rooms.get(room.key) is not room:
+        if self.rooms.get(room.key) is not room or room.closed:
             return
-        room.always_on = False
-        if not room.connections and not room.closed:
-            # Saved now, and forgotten after the idle timeout.
-            self._room_emptied(room)
+        # Saved now, and forgotten after the idle timeout.
+        self.unpin_room(*room.key)
 
 
 class LoroDocumentResolver:
