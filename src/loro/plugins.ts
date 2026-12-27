@@ -71,7 +71,9 @@ export function registerSharedModelBinding(
 }
 
 /** The others' carets and selections in the editor of a Loro cell. */
-export function registerLoroCursors(extensions: IEditorExtensionRegistry): void {
+export function registerLoroCursors(
+  extensions: IEditorExtensionRegistry
+): void {
   extensions.addExtension({
     name: LORO_REMOTE_CURSORS,
     factory: options => {
@@ -169,9 +171,11 @@ export const loroNotebook: JupyterFrontEndPlugin<void> = {
       // The Yjs collaboration opens the notebooks.
       return;
     }
-    const drive = (app.serviceManager.contents as Contents.IManager & {
-      defaultDrive?: Contents.IDrive;
-    }).defaultDrive;
+    const drive = (
+      app.serviceManager.contents as Contents.IManager & {
+        defaultDrive?: Contents.IDrive;
+      }
+    ).defaultDrive;
     const registry = drive?.contentProviderRegistry;
     if (!drive || !registry) {
       throw new Error(
@@ -186,7 +190,9 @@ export const loroNotebook: JupyterFrontEndPlugin<void> = {
       identity: async () => {
         await users.ready;
         if (!users.identity) {
-          throw new Error('jupyter-server-nbmodel: the server gave no identity.');
+          throw new Error(
+            'jupyter-server-nbmodel: the server gave no identity.'
+          );
         }
         return users.identity;
       },

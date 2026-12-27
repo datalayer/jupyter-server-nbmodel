@@ -56,7 +56,10 @@ const SYNC_SNAPSHOT = 0x02;
 const SYNC_DONE = 0x04;
 const WELCOME = 0x0a;
 
-const frame = (type: number, payload: Uint8Array = new Uint8Array(0)): Uint8Array => {
+const frame = (
+  type: number,
+  payload: Uint8Array = new Uint8Array(0)
+): Uint8Array => {
   const bytes = new Uint8Array(payload.length + 1);
   bytes[0] = type;
   bytes.set(payload, 1);
@@ -71,14 +74,17 @@ function roomDoc(id: string): LoroDoc {
   if (!doc) {
     doc = new LoroDoc();
     const model = LoroModel.fromJSON(doc, {
-      cells: Array.from({ length: id === 'big' ? 1000 : 2 }, (_unused, index) => ({
-        id: `c${index}`,
-        cell_type: 'code' as const,
-        source: `x = ${index}`,
-        metadata: {},
-        outputs: [],
-        execution_count: null
-      }))
+      cells: Array.from(
+        { length: id === 'big' ? 1000 : 2 },
+        (_unused, index) => ({
+          id: `c${index}`,
+          cell_type: 'code' as const,
+          source: `x = ${index}`,
+          metadata: {},
+          outputs: [],
+          execution_count: null
+        })
+      )
     });
     model.setState('document_id', id);
     model.dispose();
@@ -108,7 +114,12 @@ class RoomSocket {
       this.readyState = 1;
       // The first frame of a connection, before any answer.
       this.answer(
-        frame(WELCOME, new TextEncoder().encode(JSON.stringify({ access: this.access, kind: 'notebook' })))
+        frame(
+          WELCOME,
+          new TextEncoder().encode(
+            JSON.stringify({ access: this.access, kind: 'notebook' })
+          )
+        )
       );
       this.onopen?.();
     }, 0);
@@ -184,9 +195,13 @@ describe('the collaboration backend of the page', () => {
 
   it('is refused when unknown or not said', () => {
     PageConfig.setOption(BACKEND_OPTION, 'automerge');
-    expect(() => collaborationBackend()).toThrow(/unknown collaboration backend "automerge"/);
+    expect(() => collaborationBackend()).toThrow(
+      /unknown collaboration backend "automerge"/
+    );
     PageConfig.setOption(BACKEND_OPTION, '');
-    expect(() => collaborationBackend()).toThrow(/did not say its collaboration backend/);
+    expect(() => collaborationBackend()).toThrow(
+      /did not say its collaboration backend/
+    );
   });
 });
 
@@ -197,7 +212,9 @@ describe('the editor extensions', () => {
       added,
       addExtension: (extension: { name: string; factory: any }) => {
         if (added.has(extension.name)) {
-          throw new Error(`Extension named ${extension.name} is already registered.`);
+          throw new Error(
+            `Extension named ${extension.name} is already registered.`
+          );
         }
         added.set(extension.name, extension.factory);
       }
@@ -227,7 +244,9 @@ describe('the editor extensions', () => {
     const ysource = { toString: () => 'x = 1' };
     const undoManager = {};
     const yjs = binding({ model: { sharedModel: { ysource, undoManager } } });
-    expect(yjs.extension).toEqual({ ybinding: { ytext: ysource, undoManager } });
+    expect(yjs.extension).toEqual({
+      ybinding: { ytext: ysource, undoManager }
+    });
     // No Loro caret on a Yjs cell.
     expect(cursors({ model: { sharedModel: { ysource } } })).toBeNull();
     notebook.dispose();
@@ -249,7 +268,9 @@ describe('the editor extensions', () => {
         deregistered.push(id);
       }
     };
-    expect(removeYjsNotebookPlugins(app as any)).toEqual([YJS_NOTEBOOK_PLUGINS[1]]);
+    expect(removeYjsNotebookPlugins(app as any)).toEqual([
+      YJS_NOTEBOOK_PLUGINS[1]
+    ]);
     expect(deregistered).toEqual([YJS_NOTEBOOK_PLUGINS[0]]);
     expect(
       removeYjsNotebookPlugins({ ...app, hasPlugin: () => false } as any)
@@ -276,8 +297,19 @@ describe('the Loro content provider', () => {
         if (url.endsWith('/missing.ipynb')) {
           return new Response('', { status: 404 });
         }
-        const roomId = url.endsWith('/renamed.ipynb') ? 'file-1' : url.endsWith('/big.ipynb') ? 'big' : 'file-1';
-        return new Response(JSON.stringify({ roomId, fileId: roomId, format: 'json', type: 'notebook' }));
+        const roomId = url.endsWith('/renamed.ipynb')
+          ? 'file-1'
+          : url.endsWith('/big.ipynb')
+            ? 'big'
+            : 'file-1';
+        return new Response(
+          JSON.stringify({
+            roomId,
+            fileId: roomId,
+            format: 'json',
+            type: 'notebook'
+          })
+        );
       }
     });
     providers.push(provider);
@@ -311,22 +343,44 @@ describe('the Loro content provider', () => {
     });
     // The file's model without its content, which the room gave.
     expect(drive.get).toHaveBeenCalledTimes(1);
-    expect(drive.get.mock.calls[0][1]).toMatchObject({ content: false, contentProviderId: undefined });
-    expect(model).toMatchObject({ path: 'work/analysis.ipynb', format: 'json', writable: true, content: null });
+    expect(drive.get.mock.calls[0][1]).toMatchObject({
+      content: false,
+      contentProviderId: undefined
+    });
+    expect(model).toMatchObject({
+      path: 'work/analysis.ipynb',
+      format: 'json',
+      writable: true,
+      content: null
+    });
     expect(sessions).toEqual([
-      { url: 'http://localhost:8888/api/loro/session/work/analysis.ipynb', method: 'PUT' }
+      {
+        url: 'http://localhost:8888/api/loro/session/work/analysis.ipynb',
+        method: 'PUT'
+      }
     ]);
     // The room of the session, under the server's websocket URL.
     expect(opened).toEqual(['ws://localhost:8888/api/loro/ws/notebook/file-1']);
-    expect(shared.cells.map(cell => cell.getSource())).toEqual(['x = 0', 'x = 1']);
+    expect(shared.cells.map(cell => cell.getSource())).toEqual([
+      'x = 0',
+      'x = 1'
+    ]);
     // What the cell executor sends as `document_id`.
     expect(shared.getState('document_id')).toBe('file-1');
     const room = (await provider.providerOf(shared)) as LoroNotebookProvider;
     expect(room.synced).toBe(true);
-    expect(room.room!.presence.getUser()).toMatchObject({ id: 'ada', name: 'Ada Lovelace', color: '#d1242f' });
+    expect(room.room!.presence.getUser()).toMatchObject({
+      id: 'ada',
+      name: 'Ada Lovelace',
+      color: '#d1242f'
+    });
 
     // Saving sends nothing: the server saves the room.
-    const saved = await provider.save('work/analysis.ipynb', { type: 'notebook', format: 'json', content: { cells: [] } });
+    const saved = await provider.save('work/analysis.ipynb', {
+      type: 'notebook',
+      format: 'json',
+      content: { cells: [] }
+    });
     expect(saved).toMatchObject({ path: 'work/analysis.ipynb', content: null });
     expect(drive.save).not.toHaveBeenCalled();
 
@@ -343,39 +397,71 @@ describe('the Loro content provider', () => {
       format: 'json',
       contentType: 'notebook'
     });
-    const model = await provider.get('analysis.ipynb', { type: 'notebook', format: 'json' });
+    const model = await provider.get('analysis.ipynb', {
+      type: 'notebook',
+      format: 'json'
+    });
     expect(model.writable).toBe(false);
     expect((await provider.providerOf(shared))!.readOnly).toBe(true);
     // The server's token goes with the room.
-    expect(opened).toEqual(['ws://localhost:8888/api/loro/ws/notebook/file-1?token=reader']);
+    expect(opened).toEqual([
+      'ws://localhost:8888/api/loro/ws/notebook/file-1?token=reader'
+    ]);
   });
 
   it('a notebook the server has no room for fails to open', async () => {
     const { provider } = contentProvider();
-    provider.sharedModelFactory.createNew({ path: 'missing.ipynb', format: 'json', contentType: 'notebook' });
-    await expect(provider.get('missing.ipynb', { type: 'notebook', format: 'json' })).rejects.toThrow(
-      /refused the Loro session of "missing.ipynb" \(404\)/
-    );
+    provider.sharedModelFactory.createNew({
+      path: 'missing.ipynb',
+      format: 'json',
+      contentType: 'notebook'
+    });
+    await expect(
+      provider.get('missing.ipynb', { type: 'notebook', format: 'json' })
+    ).rejects.toThrow(/refused the Loro session of "missing.ipynb" \(404\)/);
   });
 
   it('other files keep the contents API', async () => {
     const { provider, drive } = contentProvider();
     expect(
-      provider.sharedModelFactory.createNew({ path: 'notes.md', format: 'text', contentType: 'file' })
+      provider.sharedModelFactory.createNew({
+        path: 'notes.md',
+        format: 'text',
+        contentType: 'file'
+      })
     ).toBeUndefined();
-    const model = await provider.get('notes.md', { type: 'file', format: 'text', content: true });
+    const model = await provider.get('notes.md', {
+      type: 'file',
+      format: 'text',
+      content: true
+    });
     expect(model.content).toEqual({ cells: [] });
-    expect(drive.get.mock.calls[0][1]).toMatchObject({ content: true, contentProviderId: undefined });
-    await provider.save('copy.ipynb', { type: 'notebook', format: 'json', content: {} });
+    expect(drive.get.mock.calls[0][1]).toMatchObject({
+      content: true,
+      contentProviderId: undefined
+    });
+    await provider.save('copy.ipynb', {
+      type: 'notebook',
+      format: 'json',
+      content: {}
+    });
     expect(drive.save).toHaveBeenCalledTimes(1);
     expect(sessions).toEqual([]);
   });
 
   it('follows a rename', async () => {
     const { provider, drive } = contentProvider();
-    provider.sharedModelFactory.createNew({ path: 'old.ipynb', format: 'json', contentType: 'notebook' });
+    provider.sharedModelFactory.createNew({
+      path: 'old.ipynb',
+      format: 'json',
+      contentType: 'notebook'
+    });
     await provider.get('old.ipynb', { type: 'notebook', format: 'json' });
-    drive.fileChanged.emit({ type: 'rename', oldValue: { path: 'old.ipynb' }, newValue: { path: 'renamed.ipynb' } });
+    drive.fileChanged.emit({
+      type: 'rename',
+      oldValue: { path: 'old.ipynb' },
+      newValue: { path: 'renamed.ipynb' }
+    });
     drive.get.mockClear();
     await provider.get('renamed.ipynb', { type: 'notebook', format: 'json' });
     expect(drive.get.mock.calls[0][1]).toMatchObject({ content: false });
@@ -407,12 +493,21 @@ describe('the Loro content provider', () => {
 describe('the Loro notebook plugin', () => {
   const application = (overrides: Record<string, unknown> = {}) => {
     const registered = new Map<string, unknown>();
-    const drive = { ...fakeDrive(), contentProviderRegistry: { register: (id: string, p: unknown) => registered.set(id, p) } };
+    const drive = {
+      ...fakeDrive(),
+      contentProviderRegistry: {
+        register: (id: string, p: unknown) => registered.set(id, p)
+      }
+    };
     let started: () => void = () => undefined;
     const app = {
       serviceManager: {
         contents: { defaultDrive: drive },
-        serverSettings: { baseUrl: 'http://localhost:8888/', wsUrl: 'ws://localhost:8888/', token: '' },
+        serverSettings: {
+          baseUrl: 'http://localhost:8888/',
+          wsUrl: 'ws://localhost:8888/',
+          token: ''
+        },
         user: { ready: Promise.resolve(), identity }
       },
       hasPlugin: () => false,
@@ -423,7 +518,10 @@ describe('the Loro notebook plugin', () => {
       }),
       ...overrides
     };
-    const tracker = { widgetAdded: new Signal<any, any>({}), forEach: jest.fn() };
+    const tracker = {
+      widgetAdded: new Signal<any, any>({}),
+      forEach: jest.fn()
+    };
     const factory: { contentProviderId?: string } = {};
     return { app, registered, tracker, factory, start: () => started() };
   };
@@ -443,14 +541,18 @@ describe('the Loro notebook plugin', () => {
 
   it('with Loro: registers its content provider and gives it to the notebook factory, again after the others started', async () => {
     PageConfig.setOption(BACKEND_OPTION, 'loro');
-    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const error = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
     const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const { app, registered, tracker, factory, start } = application({
       hasPlugin: (id: string) => YJS_NOTEBOOK_PLUGINS.includes(id),
       isPluginActivated: (id: string) => id === YJS_NOTEBOOK_PLUGINS[0]
     });
     void loroNotebook.activate(app as any, factory, tracker);
-    expect(registered.get(LORO_CONTENT_PROVIDER_ID)).toBeInstanceOf(LoroContentProvider);
+    expect(registered.get(LORO_CONTENT_PROVIDER_ID)).toBeInstanceOf(
+      LoroContentProvider
+    );
     expect(factory.contentProviderId).toBe('loro');
     // The Yjs plugin that was not active is gone; the active one is named.
     expect(app.deregisterPlugin).toHaveBeenCalledWith(YJS_NOTEBOOK_PLUGINS[1]);
@@ -469,7 +571,9 @@ describe('the Loro notebook plugin', () => {
   it('refuses a backend it does not know', () => {
     PageConfig.setOption(BACKEND_OPTION, 'other');
     const { app, tracker, factory } = application();
-    expect(() => loroNotebook.activate(app as any, factory, tracker)).toThrow(/unknown collaboration backend/);
+    expect(() => loroNotebook.activate(app as any, factory, tracker)).toThrow(
+      /unknown collaboration backend/
+    );
   });
 
   it('a viewer’s panel is read-only, and editable again when the access is raised', () => {
@@ -494,7 +598,11 @@ describe('the Loro notebook plugin', () => {
       widgets,
       modelContentChanged: new Signal<any, void>({})
     };
-    const panel = { isDisposed: false, content, disposed: new Signal<any, void>({}) };
+    const panel = {
+      isDisposed: false,
+      content,
+      disposed: new Signal<any, void>({})
+    };
     followAccess(panel as any, room as any);
     expect(content.model.readOnly).toBe(true);
     expect(widgets.map(widget => widget.readOnly)).toEqual([true, true]);
@@ -506,7 +614,11 @@ describe('the Loro notebook plugin', () => {
     listeners.forEach(listener => listener());
     expect(content.model.readOnly).toBe(false);
     // The cell its metadata locks stays locked.
-    expect(widgets.map(widget => widget.readOnly)).toEqual([false, true, false]);
+    expect(widgets.map(widget => widget.readOnly)).toEqual([
+      false,
+      true,
+      false
+    ]);
     panel.disposed.emit();
     expect(listeners.size).toBe(0);
   });

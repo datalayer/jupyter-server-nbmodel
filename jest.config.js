@@ -61,14 +61,8 @@ if (nbmodelFromSources) {
 const transform = { ...baseConfig.transform };
 if (loroSyncFromSources || nbmodelFromSources) {
   const { compilerOptions } = require('./tsconfig.json');
-  const {
-    composite,
-    declaration,
-    incremental,
-    outDir,
-    rootDir,
-    ...options
-  } = compilerOptions;
+  const { composite, declaration, incremental, outDir, rootDir, ...options } =
+    compilerOptions;
   transform['^.+\\.tsx?$'] = [
     'ts-jest/legacy',
     {
