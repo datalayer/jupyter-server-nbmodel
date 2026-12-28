@@ -29,7 +29,7 @@ jobs:
       uses: jupyterlab/maintainer-tools/.github/actions/base-setup@v1
 
     - name: Install dependencies
-      run: python -m pip install -U "jupyterlab>=4.0.0,<5"
+      run: python -m pip install -U "jupyterlab>=4.7.0,<5"
 
     - name: Lint the extension
       run: |
@@ -88,7 +88,7 @@ jobs:
       uses: jupyterlab/maintainer-tools/.github/actions/base-setup@v1
 
     - name: Install the tools
-      run: python -m pip install -U "jupyterlab>=4.0.0,<5" build check-wheel-contents twine
+      run: python -m pip install -U "jupyterlab>=4.7.0,<5" build check-wheel-contents twine
 
     # Under dist/, which .gitignore covers: the sdist takes any other new folder.
     - name: Pack the npm package
@@ -169,7 +169,7 @@ jobs:
     - name: Install Python
       uses: actions/setup-python@v7
       with:
-        python-version: '3.10'
+        python-version: '3.11'
         architecture: 'x64'
     - uses: actions/download-artifact@v8
       with:
@@ -181,7 +181,7 @@ jobs:
         sudo rm -rf $(which node)
         sudo rm -rf $(which node)
 
-        pip install "jupyterlab>=4.0.0,<5" jupyter_server_nbmodel*.whl
+        pip install "jupyterlab>=4.7.0,<5" jupyter_server_nbmodel*.whl
 
 
         jupyter server extension list
@@ -215,7 +215,7 @@ jobs:
     - name: Install the extension
       run: |
         set -eux
-        python -m pip install "jupyterlab>=4.0.0,<5" jupyter_server_nbmodel*.whl
+        python -m pip install "jupyterlab>=4.7.0,<5" jupyter_server_nbmodel*.whl
 
     - name: Install dependencies
       working-directory: ui-tests

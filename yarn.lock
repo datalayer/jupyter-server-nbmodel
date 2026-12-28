@@ -795,7 +795,7 @@ __metadata:
   dependencies:
     "@codemirror/state": ^6.5.0
     "@codemirror/view": ^6.36.0
-    "@datalayer/loro-sync": ^2.0.0
+    "@datalayer/loro-sync": ^2.2.2
     "@datalayer/nbmodel": ^2.0.0
     "@eslint/js": ^10.0.1
     "@jupyter/builder": ^1.1.1
@@ -843,9 +843,9 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@datalayer/loro-sync@npm:^2.0.0":
-  version: 2.0.0
-  resolution: "@datalayer/loro-sync@npm:2.0.0"
+"@datalayer/loro-sync@npm:^2.2.2":
+  version: 2.2.2
+  resolution: "@datalayer/loro-sync@npm:2.2.2"
   dependencies:
     "@datalayer/nbmodel": ^2.0.0
     "@floating-ui/react": ^0.27.8
@@ -871,14 +871,14 @@ __metadata:
     katex: ^0.16.10
     lexical: 0.49.0
     lodash-es: ^4.17.21
-    loro-crdt: ^1.16.4
+    loro-crdt: ^1.21.3
     prettier: ^2.8.8
     react: 19.2.8
     react-day-picker: ^9.7.0
     react-dom: 19.2.8
     react-error-boundary: ^3.1.4
     ws: ^8.18.0
-  checksum: 44306364a37fe1c58370f11134e35cd8acd82f01997be2d073b5c8d06c0adf6bb1b85585a4791c29d359236db41a1d4e28eec672b1902d4f6706e3562e8f3aec
+  checksum: 405283b6ab2aded80995447e24eba96b6b1cf47d4842320e3012a7ec5d563bd9fad6d56eae3d025050469b8d9dec512b8427f801b052fe9dcc295f86dca85e71
   languageName: node
   linkType: hard
 
@@ -8467,7 +8467,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"loro-crdt@npm:^1.16.4":
+"loro-crdt@npm:^1.21.3":
   version: 1.21.3
   resolution: "loro-crdt@npm:1.21.3"
   checksum: 46671922af30ea758e53ec3f2656318720cb0c0a53aba3b51924cd40c6149bd6e09a16eff5b94d5ba841c8aef5dd817db282ce28f1da71fe839d9ff817d6343f
