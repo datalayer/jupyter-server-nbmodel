@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Bugs fixed
+
+- `clear_output(wait=True)` keeps the cell's output visible until the kernel sends
+  its replacement, including when the cell finishes without another output.
+
 ### Enhancements made
 
 - Loro collaboration backend, the default. The extension hosts the notebook rooms itself

@@ -329,6 +329,30 @@ async def test_output_hook_keeps_the_stream_of_a_resumed_execution(make_shared_c
     assert shared_cell.outputs()[0]["text"] == "first\nsecond\n"
 
 
+async def test_clear_output_waits_for_the_next_output(make_shared_cell) -> None:
+    shared_cell = make_shared_cell()
+    emitted = []
+    state = _StreamState()
+
+    _output_hook(emitted, shared_cell.handle, state, _stream_message("first\n"))
+    _output_hook(
+        emitted,
+        shared_cell.handle,
+        state,
+        {"header": {"msg_type": "clear_output"}, "content": {"wait": True}},
+    )
+    _output_hook(emitted, shared_cell.handle, state, {"header": {"msg_type": "status"}})
+    assert [output["text"] for output in emitted] == ["first\n"]
+    assert shared_cell.outputs() == emitted
+
+    _output_hook(emitted, shared_cell.handle, state, _stream_message("second\n"))
+    _output_hook(emitted, shared_cell.handle, state, _stream_message("third\n"))
+    assert [output["text"] for output in emitted] == ["second\n", "third\n"]
+    assert shared_cell.outputs() == [
+        {"output_type": "stream", "name": "stdout", "text": "second\nthird\n"}
+    ]
+
+
 async def test_output_hook_writes_every_kind_of_output(make_shared_cell) -> None:
     """Streams of two names, a result, an error, then a clear."""
     shared_cell = make_shared_cell()

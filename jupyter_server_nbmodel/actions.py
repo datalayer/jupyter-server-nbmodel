@@ -79,6 +79,8 @@ class _StreamState:
     text: str = ""
     #: Where the next character lands in ``text``.
     cursor: int = 0
+    #: A clear_output(wait=True) takes effect when the next output arrives.
+    clear_pending: bool = False
 
     def reset(self, name: str = "", text: str = "") -> None:
         self.name = name
@@ -195,7 +197,18 @@ def _output_hook(
         msg: The output message
     """
     msg_type = msg["header"]["msg_type"]
-    if msg_type in ("display_data", "stream", "execute_result", "error"):
+    is_output = msg_type in ("display_data", "stream", "execute_result", "error")
+    if msg_type == "clear_output" and msg["content"].get("wait"):
+        stream_state.clear_pending = True
+        return
+    if msg_type == "clear_output" or (is_output and stream_state.clear_pending):
+        stream_state.clear_pending = False
+        outputs.clear()
+        stream_state.reset()
+        if cell is not None:
+            cell.clear_outputs()
+
+    if is_output:
         # FIXME support for version
         output = _output_from_msg(msg)
         outputs.append(output)
@@ -251,12 +264,6 @@ def _output_hook(
                 # twice.
                 if last_output != dict(output):
                     cell.append_output(output)
-    elif msg_type == "clear_output":
-        # FIXME msg.content.wait - if true should clear at the next message
-        outputs.clear()
-        stream_state.reset()
-        if cell is not None:
-            cell.clear_outputs()
     elif msg_type == "update_display_data":
         # FIXME
         ...
