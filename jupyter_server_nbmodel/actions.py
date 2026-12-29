@@ -465,6 +465,8 @@ async def _execute_in_cell(
             cell.clear_outputs()
             cell.set_execution_count(None)
             cell.set_execution_state("running")
+            # As JupyterLab's executor does: untrusted, only its plain text would show.
+            cell.set_metadata("trusted", True)
             cell.delete_metadata("execution")
             request_id = metadata.get("request_id")
             kernel_id = metadata.get("kernel_id")
